@@ -9,7 +9,7 @@ class HarnessConfig:
     """Harness operational constants."""
 
     CLIENT_RETRY_COUNT: int = 3
-    PROTOCOL_VERSION: str = "Draft-15"
+    PROTOCOL_VERSION: str = "Draft-16"
     RUNTIME_STARTUP_DELAY: float = 2.0
     VERSION: str = importlib.metadata.version("webtransport-interop")
 
