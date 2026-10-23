@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import ssl
-import struct
 from collections.abc import AsyncGenerator, Callable, Coroutine
 from contextlib import asynccontextmanager
 from typing import Any, Final, cast
@@ -13,10 +12,10 @@ from urllib.parse import urlencode
 from pywebtransport import (
     ClientConfig,
     ClientError,
-    ConnectionError,
-    SessionClosedError,
-    SessionError,
+    ErrorCodes,
+    Event,
     StreamError,
+    WebTransportBidirectionalStream,
     WebTransportClient,
     WebTransportSession,
 )
@@ -98,95 +97,68 @@ class PyWebTransportClient(BaseEndpoint):
 
     async def _baton_test_01_invalid_version(self) -> None:
         """Verify server rejects invalid protocol version."""
-        url = self._build_baton_url(version=99)
-        try:
-            async with self._connect(url=url):
-                pass
-        except (ClientError, ConnectionError, SessionError) as e:
-            if "0x10b" in str(e).lower() or "400" in str(e):
-                return
-        raise RuntimeError("server accepted invalid version 99")
+        await self._expect_rejection(url=self._build_baton_url(version=99), description="invalid version 99")
 
     async def _baton_test_02_invalid_count(self) -> None:
         """Verify server rejects excessive baton count."""
-        url = self._build_baton_url(count=999999)
-        try:
-            async with self._connect(url=url):
-                pass
-        except (ClientError, ConnectionError, SessionError) as e:
-            if "0x10b" in str(e).lower() or "400" in str(e):
-                return
-        raise RuntimeError("server accepted invalid count 999999")
+        await self._expect_rejection(url=self._build_baton_url(count=999999), description="invalid count 999999")
 
     async def _baton_test_03_invalid_baton(self) -> None:
         """Verify server rejects invalid baton value."""
-        url = self._build_baton_url(baton=0)
-        try:
-            async with self._connect(url=url):
-                pass
-        except (ClientError, ConnectionError, SessionError) as e:
-            if "0x10b" in str(e).lower() or "400" in str(e):
-                return
-        raise RuntimeError("server accepted invalid baton value 0")
+        await self._expect_rejection(url=self._build_baton_url(baton=0), description="invalid baton value 0")
 
-    async def _baton_test_04_server_initiates_uni_stream(self) -> None:
+    async def _baton_test_04_server_initiates_unidirectional_stream(self) -> None:
         """Verify server initiates the protocol with unidirectional streams."""
         count = 3
         url = self._build_baton_url(count=count, baton=10)
+
         async with self._connect(url=url) as session:
             streams_received = 0
-            event = asyncio.Event()
+            all_received = asyncio.Event()
 
-            async def accept_uni() -> None:
-                """Consume incoming unidirectional streams."""
+            async def count_unidirectional_streams() -> None:
                 nonlocal streams_received
-                try:
-                    while True:
-                        _ = await session.accept_unidirectional_stream()
-                        streams_received += 1
-                        if streams_received >= count:
-                            event.set()
-                except SessionClosedError:
-                    pass
+                async for _ in session.incoming_unidirectional_streams():
+                    streams_received += 1
+                    if streams_received >= count:
+                        all_received.set()
 
-            task = asyncio.create_task(coro=accept_uni())
+            task = asyncio.create_task(coro=count_unidirectional_streams())
+
             try:
                 async with asyncio.timeout(delay=5.0):
-                    await event.wait()
+                    await all_received.wait()
             except asyncio.TimeoutError:
                 raise RuntimeError("server did not initiate unidirectional stream") from None
             finally:
                 task.cancel()
 
-    async def _baton_test_05_flow_uni_to_bidi(self) -> None:
+    async def _baton_test_05_flow_unidirectional_to_bidirectional(self) -> None:
         """Verify Unidirectional -> Bidirectional stream switching logic."""
         url = self._build_baton_url(baton=10)
+
         async with self._connect(url=url) as session:
             reply_received = asyncio.Event()
 
-            async def accept_uni() -> None:
-                """Process unidirectional and switch to bidirectional."""
-                try:
-                    while True:
-                        stream = await session.accept_unidirectional_stream()
+            async def read_reply(*, stream: WebTransportBidirectionalStream) -> None:
+                if await stream.read_all():
+                    reply_received.set()
+
+            async def reply_unidirectional_streams() -> None:
+                async with asyncio.TaskGroup() as task_group:
+                    async for stream in session.incoming_unidirectional_streams():
                         payload = await stream.read_all()
                         if not payload:
                             continue
-                        bidi = await session.create_bidirectional_stream()
 
-                        async def read_reply() -> None:
-                            """Await the server's reply on the created bidirectional stream."""
-                            data = await bidi.read_all()
-                            if data:
-                                reply_received.set()
+                        reply_stream = await session.create_bidirectional_stream()
+                        task_group.create_task(coro=read_reply(stream=reply_stream))
+                        await reply_stream.write(
+                            data=_create_baton_message(baton=(payload[-1] + 1) % 256), end_stream=True
+                        )
 
-                        asyncio.create_task(coro=read_reply())
-                        next_val = (payload[-1] + 1) % 256
-                        await bidi.write(data=_create_payload(baton_value=next_val), end_stream=True)
-                except SessionClosedError:
-                    pass
+            task = asyncio.create_task(coro=reply_unidirectional_streams())
 
-            task = asyncio.create_task(coro=accept_uni())
             try:
                 async with asyncio.timeout(delay=5.0):
                     await reply_received.wait()
@@ -195,47 +167,37 @@ class PyWebTransportClient(BaseEndpoint):
             finally:
                 task.cancel()
 
-    async def _baton_test_06_flow_bidi_self_to_uni(self) -> None:
+    async def _baton_test_06_flow_self_bidirectional_to_unidirectional(self) -> None:
         """Verify Bidirectional (Self) -> Unidirectional stream switching logic."""
         url = self._build_baton_url(count=1, baton=10)
+
         async with self._connect(url=url) as session:
             server_bidi_opened = asyncio.Event()
             server_uni_opened = asyncio.Event()
 
-            async def accept_bidi() -> None:
-                """Process incoming bidirectional streams."""
+            async def reply_bidirectional_stream(*, stream: WebTransportBidirectionalStream) -> None:
                 try:
-                    while True:
-                        stream = await session.accept_bidirectional_stream()
+                    payload = await stream.read_all()
+                    if payload:
+                        await stream.write(data=_create_baton_message(baton=(payload[-1] + 1) % 256), end_stream=True)
+                except StreamError:
+                    pass
+
+            async def reply_bidirectional_streams() -> None:
+                async with asyncio.TaskGroup() as task_group:
+                    async for stream in session.incoming_bidirectional_streams():
                         server_bidi_opened.set()
+                        task_group.create_task(coro=reply_bidirectional_stream(stream=stream))
 
-                        async def handle_server_bidi(s: Any) -> None:
-                            """Process data on the accepted stream."""
-                            try:
-                                payload = await s.read_all()
-                                if payload:
-                                    next_val = (payload[-1] + 1) % 256
-                                    await s.write(data=_create_payload(baton_value=next_val), end_stream=True)
-                            except StreamError:
-                                pass
+            async def observe_unidirectional_streams() -> None:
+                async for _ in session.incoming_unidirectional_streams():
+                    server_uni_opened.set()
 
-                        asyncio.create_task(coro=handle_server_bidi(stream))
-                except SessionClosedError:
-                    pass
+            bidirectional_task = asyncio.create_task(coro=reply_bidirectional_streams())
+            unidirectional_task = asyncio.create_task(coro=observe_unidirectional_streams())
 
-            async def accept_uni() -> None:
-                """Detect incoming unidirectional streams."""
-                try:
-                    while True:
-                        _ = await session.accept_unidirectional_stream()
-                        server_uni_opened.set()
-                except SessionClosedError:
-                    pass
-
-            task_bidi = asyncio.create_task(coro=accept_bidi())
-            task_uni = asyncio.create_task(coro=accept_uni())
-            uni = await session.create_unidirectional_stream()
-            await uni.write(data=_create_payload(baton_value=50), end_stream=True)
+            stream = await session.create_unidirectional_stream()
+            await stream.write(data=_create_baton_message(baton=50), end_stream=True)
 
             try:
                 async with asyncio.timeout(delay=5.0):
@@ -243,57 +205,49 @@ class PyWebTransportClient(BaseEndpoint):
                     await server_uni_opened.wait()
             except asyncio.TimeoutError:
                 if not server_bidi_opened.is_set():
-                    raise RuntimeError("server did not open bidi stream in response to uni") from None
-                raise RuntimeError("server did not open uni stream in response to bidi") from None
+                    raise RuntimeError(
+                        "server did not open a bidirectional stream in response to a unidirectional stream"
+                    ) from None
+                raise RuntimeError(
+                    "server did not open a unidirectional stream in response to its own bidirectional stream"
+                ) from None
             finally:
-                task_bidi.cancel()
-                task_uni.cancel()
+                bidirectional_task.cancel()
+                unidirectional_task.cancel()
 
     async def _baton_test_07_datagram_trigger(self) -> None:
         """Verify server sends datagram when baton value modulo 7 is 0."""
         url = self._build_baton_url(count=1, baton=10)
+
         async with self._connect(url=url) as session:
-            dgram_received = asyncio.Event()
-
-            def on_dgram(evt: Any) -> None:
-                """Signal datagram reception."""
-                dgram_received.set()
-
-            session.events.on(event_type=EventType.DATAGRAM_RECEIVED, handler=on_dgram)
             stream = await session.create_unidirectional_stream()
-            await stream.write(data=_create_payload(baton_value=7), end_stream=True)
+            await stream.write(data=_create_baton_message(baton=7), end_stream=True)
 
             try:
                 async with asyncio.timeout(delay=5.0):
-                    await dgram_received.wait()
+                    await session.read_datagram()
             except asyncio.TimeoutError:
                 raise RuntimeError("server did not send datagram for baton % 7 == 0") from None
 
     async def _baton_test_08_random_padding(self) -> None:
         """Verify server adds padding when baton value modulo 5 is 0."""
         url = self._build_baton_url(count=1, baton=20)
+
         async with self._connect(url=url) as session:
             padding_verified = asyncio.Event()
 
-            async def accept_uni() -> None:
-                """Process streams to verify padding adherence."""
-                try:
-                    while True:
-                        stream = await session.accept_unidirectional_stream()
-                        data = await stream.read_all()
-                        if not data:
-                            continue
-                        try:
-                            p_len, header_len = _VarInt.parse(data=data)
-                            if len(data) == header_len + p_len + 1:
-                                if p_len > 0:
-                                    padding_verified.set()
-                        except Exception:
-                            pass
-                except SessionClosedError:
-                    pass
+            async def check_unidirectional_streams() -> None:
+                async for stream in session.incoming_unidirectional_streams():
+                    data = await stream.read_all()
+                    try:
+                        padding_length, size = _parse_varint(data=data)
+                    except ValueError:
+                        continue
+                    if padding_length > 0 and len(data) == size + padding_length + 1:
+                        padding_verified.set()
 
-            task = asyncio.create_task(coro=accept_uni())
+            task = asyncio.create_task(coro=check_unidirectional_streams())
+
             try:
                 async with asyncio.timeout(delay=5.0):
                     await padding_verified.wait()
@@ -305,23 +259,24 @@ class PyWebTransportClient(BaseEndpoint):
     async def _baton_test_09_malformed_baton(self) -> None:
         """Verify server closes session with ERR_BRUH on malformed message."""
         url = self._build_baton_url(count=1, baton=10)
-        async with self._connect(url=url) as session:
-            close_event = asyncio.Event()
-            received_error = None
 
-            def on_close(evt: Any) -> None:
-                """Capture session closure error code."""
+        async with self._connect(url=url) as session:
+            session_closed = asyncio.Event()
+            received_error: int | None = None
+
+            def on_close(event: Event) -> None:
                 nonlocal received_error
-                received_error = evt.data.get("error_code")
-                close_event.set()
+                received_error = event.data.get("error_code") if isinstance(event.data, dict) else None
+                session_closed.set()
 
             session.events.on(event_type=EventType.SESSION_CLOSED, handler=on_close)
+
             stream = await session.create_unidirectional_stream()
-            await stream.write(data=_VarInt.encode(value=100) + b"\x00", end_stream=True)
+            await stream.write(data=_encode_varint(value=100) + b"\x00", end_stream=True)
 
             try:
                 async with asyncio.timeout(delay=5.0):
-                    await close_event.wait()
+                    await session_closed.wait()
             except asyncio.TimeoutError:
                 raise RuntimeError("server did not close session on malformed baton") from None
 
@@ -331,32 +286,21 @@ class PyWebTransportClient(BaseEndpoint):
     async def _baton_test_10_unexpected_value(self) -> None:
         """Verify server closes session with ERR_SUS on unexpected baton value."""
         url = self._build_baton_url(count=1, baton=10)
+
         async with self._connect(url=url) as session:
-            close_event = asyncio.Event()
-            received_error = None
+            session_closed = asyncio.Event()
+            session.events.on(event_type=EventType.SESSION_CLOSED, handler=lambda event: session_closed.set())
 
-            def on_close(evt: Any) -> None:
-                """Capture session closure error code."""
-                nonlocal received_error
-                received_error = evt.data.get("error_code")
-                close_event.set()
+            async def reply_unexpected_batons() -> None:
+                async for _ in session.incoming_unidirectional_streams():
+                    reply_stream = await session.create_bidirectional_stream()
+                    await reply_stream.write(data=_create_baton_message(baton=99), end_stream=True)
 
-            session.events.on(event_type=EventType.SESSION_CLOSED, handler=on_close)
+            task = asyncio.create_task(coro=reply_unexpected_batons())
 
-            async def accept_uni() -> None:
-                """Accept incoming streams and send unexpected values."""
-                try:
-                    while True:
-                        _ = await session.accept_unidirectional_stream()
-                        reply = await session.create_bidirectional_stream()
-                        await reply.write(data=_create_payload(baton_value=99), end_stream=True)
-                except SessionClosedError:
-                    pass
-
-            task = asyncio.create_task(coro=accept_uni())
             try:
                 async with asyncio.timeout(delay=5.0):
-                    await close_event.wait()
+                    await session_closed.wait()
             except asyncio.TimeoutError:
                 raise RuntimeError("server did not close session on unexpected baton value") from None
             finally:
@@ -365,26 +309,21 @@ class PyWebTransportClient(BaseEndpoint):
     async def _baton_test_11_stop_sending_reaction(self) -> None:
         """Verify server resets stream with ERR_WHATEVER upon receiving STOP_SENDING."""
         url = self._build_baton_url(count=1, baton=10)
+
         async with self._connect(url=url) as session:
             reset_received = asyncio.Event()
 
-            async def accept_uni() -> None:
-                """Process incoming streams and immediately stop receiving."""
-                try:
-                    while True:
-                        stream = await session.accept_unidirectional_stream()
+            def on_reset(event: Event) -> None:
+                if isinstance(event.data, dict) and event.data.get("error_code") == _ERR_WHATEVER:
+                    reset_received.set()
 
-                        def on_reset(e: Any) -> None:
-                            """Verify correct error code on reset."""
-                            if e.data.get("error_code") == _ERR_WHATEVER:
-                                reset_received.set()
+            async def stop_unidirectional_streams() -> None:
+                async for stream in session.incoming_unidirectional_streams():
+                    stream.events.on(event_type=EventType.STREAM_RESET_RECEIVED, handler=on_reset)
+                    await stream.stop_receiving(error_code=_ERR_IDC)
 
-                        stream.events.on(event_type=EventType.STREAM_RESET_RECEIVED, handler=on_reset)
-                        await stream.stop_receiving(error_code=_ERR_IDC)
-                except SessionClosedError:
-                    pass
+            task = asyncio.create_task(coro=stop_unidirectional_streams())
 
-            task = asyncio.create_task(coro=accept_uni())
             try:
                 async with asyncio.timeout(delay=5.0):
                     await reset_received.wait()
@@ -394,14 +333,12 @@ class PyWebTransportClient(BaseEndpoint):
                 task.cancel()
 
     async def _baton_test_12_spontaneous_reset_reaction(self) -> None:
-        """Verify server ignores spontaneous RESET_STREAM."""
+        """Verify server ignores spontaneous RESET_STREAM (ERR_I_LIED)."""
         url = self._build_baton_url(count=1, baton=10)
+
         async with self._connect(url=url) as session:
             session_closed = asyncio.Event()
-            session.events.on(
-                event_type=EventType.SESSION_CLOSED,
-                handler=lambda e: session_closed.set(),
-            )
+            session.events.on(event_type=EventType.SESSION_CLOSED, handler=lambda event: session_closed.set())
 
             stream = await session.create_unidirectional_stream()
             await stream.write(data=b"padding")
@@ -417,33 +354,29 @@ class PyWebTransportClient(BaseEndpoint):
     async def _baton_test_13_graceful_finish(self) -> None:
         """Verify server closes session gracefully when batons finish."""
         url = self._build_baton_url(count=1, baton=255)
-        async with self._connect(url=url) as session:
-            close_event = asyncio.Event()
-            close_code = None
 
-            def on_close(evt: Any) -> None:
-                """Capture closure code on completion."""
+        async with self._connect(url=url) as session:
+            session_closed = asyncio.Event()
+            close_code: int | None = None
+
+            def on_close(event: Event) -> None:
                 nonlocal close_code
-                close_code = evt.data.get("error_code")
-                close_event.set()
+                close_code = event.data.get("error_code") if isinstance(event.data, dict) else None
+                session_closed.set()
 
             session.events.on(event_type=EventType.SESSION_CLOSED, handler=on_close)
 
-            async def accept_uni() -> None:
-                """Process the final stream to trigger closure."""
-                try:
-                    while True:
-                        stream = await session.accept_unidirectional_stream()
-                        await stream.read_all()
-                        reply = await session.create_bidirectional_stream()
-                        await reply.write(data=_create_payload(baton_value=0), end_stream=True)
-                except SessionClosedError:
-                    pass
+            async def reply_final_batons() -> None:
+                async for stream in session.incoming_unidirectional_streams():
+                    await stream.read_all()
+                    reply_stream = await session.create_bidirectional_stream()
+                    await reply_stream.write(data=_create_baton_message(baton=0), end_stream=True)
 
-            task = asyncio.create_task(coro=accept_uni())
+            task = asyncio.create_task(coro=reply_final_batons())
+
             try:
                 async with asyncio.timeout(delay=5.0):
-                    await close_event.wait()
+                    await session_closed.wait()
             except asyncio.TimeoutError:
                 raise RuntimeError("server did not close session gracefully") from None
             finally:
@@ -461,12 +394,8 @@ class PyWebTransportClient(BaseEndpoint):
     async def _connect(self, *, url: str) -> AsyncGenerator[WebTransportSession, None]:
         """Establish a new WebTransport session context for testing."""
         async with WebTransportClient(config=self._config) as client:
-            session = await client.connect(url=url)
-            try:
+            async with await client.connect(url=url) as session:
                 yield session
-            finally:
-                if not session.is_closed:
-                    await session.close()
 
     async def _execute_devious_baton_scenario(self) -> ExecutionResult:
         """Execute the devious baton state machine validation workload."""
@@ -474,9 +403,9 @@ class PyWebTransportClient(BaseEndpoint):
             self._baton_test_01_invalid_version,
             self._baton_test_02_invalid_count,
             self._baton_test_03_invalid_baton,
-            self._baton_test_04_server_initiates_uni_stream,
-            self._baton_test_05_flow_uni_to_bidi,
-            self._baton_test_06_flow_bidi_self_to_uni,
+            self._baton_test_04_server_initiates_unidirectional_stream,
+            self._baton_test_05_flow_unidirectional_to_bidirectional,
+            self._baton_test_06_flow_self_bidirectional_to_unidirectional,
             self._baton_test_07_datagram_trigger,
             self._baton_test_08_random_padding,
             self._baton_test_09_malformed_baton,
@@ -503,43 +432,31 @@ class PyWebTransportClient(BaseEndpoint):
     async def _execute_echo_scenario(self) -> ExecutionResult:
         """Execute the bidirectional stream and datagram echo workload."""
 
-        async def _run_echo() -> None:
+        async def run_echo() -> None:
             url = f"{self._target_url}/echo"
             async with self._connect(url=url) as session:
                 stream_payload = b"Hello, WebTransport!"
                 stream = await session.create_bidirectional_stream()
                 await stream.write(data=stream_payload, end_stream=True)
                 stream_response = await stream.read_all()
-                await stream.close()
 
                 if stream_response != stream_payload:
                     raise RuntimeError(f"stream echo mismatch: sent {stream_payload!r}, recv {stream_response!r}")
 
                 datagram_payload = b"Datagram Test"
-                loop = asyncio.get_running_loop()
-                recv_future = loop.create_future()
-
-                async def on_dgram(evt: Any) -> None:
-                    if isinstance(evt.data, dict) and (data := evt.data.get("data")):
-                        if not recv_future.done():
-                            recv_future.set_result(data)
-
-                session.events.on(event_type=EventType.DATAGRAM_RECEIVED, handler=on_dgram)
                 await session.send_datagram(data=datagram_payload)
 
                 try:
                     async with asyncio.timeout(delay=5.0):
-                        datagram_response = await recv_future
+                        datagram_response = await session.read_datagram()
                 except asyncio.TimeoutError:
-                    raise RuntimeError("server did not echo datagram within timeout")
-                finally:
-                    session.events.off(event_type=EventType.DATAGRAM_RECEIVED, handler=on_dgram)
+                    raise RuntimeError("server did not echo datagram within timeout") from None
 
                 if datagram_response != datagram_payload:
                     raise RuntimeError(f"datagram echo mismatch: sent {datagram_payload!r}, recv {datagram_response!r}")
 
         try:
-            await self._execute_with_retry(test_func=_run_echo)
+            await self._execute_with_retry(test_func=run_echo)
             return ExecutionResult(completed=True)
         except Exception as e:
             return ExecutionResult(completed=False, error=str(e))
@@ -559,45 +476,41 @@ class PyWebTransportClient(BaseEndpoint):
                     raise RuntimeError(str(e))
                 await asyncio.sleep(delay=1.0)
 
-
-class _VarInt:
-    """Helper for parsing and encoding QUIC VarInts."""
-
-    @staticmethod
-    def encode(*, value: int) -> bytes:
-        """Encode an integer into QUIC variable-length bytes."""
-        if value < 0x40:
-            return struct.pack("!B", value)
-        elif value < 0x4000:
-            return struct.pack("!H", value | 0x4000)
-        elif value < 0x40000000:
-            return struct.pack("!L", value | 0x80000000)
-        else:
-            return struct.pack("!Q", value | 0xC000000000000000)
-
-    @staticmethod
-    def parse(*, data: bytes) -> tuple[int, int]:
-        """Parse a QUIC variable-length integer from bytes."""
-        if not data:
-            raise ValueError("empty data")
-        first = data[0]
-        if first < 0x40:
-            return first, 1
-        elif first < 0x80:
-            if len(data) < 2:
-                raise ValueError("truncated varint")
-            return struct.unpack("!H", bytes([first & 0x3F]) + data[1:2])[0], 2
-        elif first < 0xC0:
-            if len(data) < 4:
-                raise ValueError("truncated varint")
-            return struct.unpack("!L", bytes([first & 0x3F]) + data[1:4])[0], 4
-        else:
-            if len(data) < 8:
-                raise ValueError("truncated varint")
-            return struct.unpack("!Q", bytes([first & 0x3F]) + data[1:8])[0], 8
+    async def _expect_rejection(self, *, url: str, description: str) -> None:
+        """Verify the server rejects the session request."""
+        try:
+            async with self._connect(url=url):
+                pass
+        except ClientError as e:
+            if e.error_code == ErrorCodes.H3_REQUEST_REJECTED:
+                return
+            raise RuntimeError(f"session failed with an unexpected error: {e}") from e
+        raise RuntimeError(f"server accepted {description}")
 
 
-def _create_payload(*, baton_value: int, padding_len: int = 0) -> bytes:
-    """Create a baton message payload."""
-    padding = b"\x00" * padding_len
-    return _VarInt.encode(value=padding_len) + padding + bytes([baton_value])
+def _create_baton_message(*, baton: int, padding_length: int = 0) -> bytes:
+    """Create a Baton message."""
+    return _encode_varint(value=padding_length) + b"\x00" * padding_length + bytes([baton])
+
+
+def _encode_varint(*, value: int) -> bytes:
+    """Encode an integer as a QUIC variable-length integer."""
+    if value < 0x40:
+        return value.to_bytes(length=1)
+    if value < 0x4000:
+        return (value | 0x4000).to_bytes(length=2)
+    if value < 0x40000000:
+        return (value | 0x80000000).to_bytes(length=4)
+    return (value | 0xC000000000000000).to_bytes(length=8)
+
+
+def _parse_varint(*, data: bytes) -> tuple[int, int]:
+    """Parse a QUIC variable-length integer, returning its value and encoded size."""
+    if not data:
+        raise ValueError("empty data")
+
+    size = 1 << (data[0] >> 6)
+    if len(data) < size:
+        raise ValueError("truncated varint")
+
+    return int.from_bytes(bytes([data[0] & 0x3F]) + data[1:size]), size
