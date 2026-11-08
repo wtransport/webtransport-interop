@@ -1,10 +1,10 @@
 [build-system]
 build-backend = "hatchling.build"
-requires = ["hatchling>=1.29.0,<2.0.0"]
+requires = ["hatchling>=1.33.0,<2.0.0"]
 
 [project]
 name = "webtransport-interop"
-version = "0.4.1"
+version = "0.5.0"
 description = "An automated interoperability and conformance harness for WebTransport."
 readme = "README.md"
 license = "Apache-2.0"
@@ -40,17 +40,17 @@ classifiers = [
 dependencies = [
     "docker>=7.2.0,<8.0.0",
     "playwright>=1.64.1,<2.0.0",
-    "pywebtransport>=0.21.0,<1.0.0",
-    "selenium>=4.51.0,<5.0.0",
+    "pywebtransport>=0.22.0,<1.0.0",
+    "selenium>=4.52.0,<5.0.0",
 ]
 
 [project.optional-dependencies]
 dev = [
     "black>=26.10.1,<27.0.0",
-    "flake8>=7.4.1,<8.0.0",
+    "flake8>=7.5.0,<8.0.0",
     "isort>=9.0.2,<10.0.0",
-    "mypy>=2.4.0,<3.0.0",
-    "types-docker>=7.2.0.20261006,<8.0.0",
+    "mypy>=2.4.1,<3.0.0",
+    "types-docker>=7.2.0.20261102,<8.0.0",
 ]
 
 [project.urls]

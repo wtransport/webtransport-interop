@@ -16,7 +16,7 @@ def write_report(*, output_file: str = "matrix_result.json", results: list[Scena
     """Serialize scenario outcomes into a versioned JSON report."""
     sorted_results = sorted(
         results,
-        key=lambda x: (x.scenario_name, x.client_name, x.server_name),
+        key=lambda result: (result.scenario_name, result.client_name, result.server_name),
     )
 
     raw_data: list[dict[str, Any]] = [asdict(obj=result) for result in sorted_results]
@@ -30,10 +30,10 @@ def write_report(*, output_file: str = "matrix_result.json", results: list[Scena
         "results": raw_data,
     }
 
-    out_path = Path(output_file).resolve()
-    out_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path = Path(output_file).resolve()
+    report_path.parent.mkdir(parents=True, exist_ok=True)
 
-    with open(file=out_path, mode="w", encoding="utf-8") as f:
-        json.dump(obj=report_envelope, fp=f, ensure_ascii=False, indent=2)
+    with open(file=report_path, mode="w", encoding="utf-8") as report_file:
+        json.dump(obj=report_envelope, fp=report_file, ensure_ascii=False, indent=2)
 
-    return out_path
+    return report_path

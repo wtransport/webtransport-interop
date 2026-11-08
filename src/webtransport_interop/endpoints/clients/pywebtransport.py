@@ -57,7 +57,7 @@ class PyWebTransportClient(BaseEndpoint):
     @property
     def protocol_capabilities(self) -> ProtocolCapabilities:
         """Endpoint protocol feature capabilities."""
-        return ProtocolCapabilities(bidi_stream=True, capsule=True, datagram=True, stream_reset=True, uni_stream=True)
+        return ProtocolCapabilities(capsule=True, datagram=True, stream_bidi=True, stream_reset=True, stream_uni=True)
 
     @property
     def version(self) -> str:
@@ -74,26 +74,24 @@ class PyWebTransportClient(BaseEndpoint):
         method_name = f"_execute_{name}_scenario"
         handler = getattr(self, method_name, None)
 
-        if not handler:
-            error_msg = f"unsupported scenario: {name}"
-            self._logs.append(error_msg)
-            return ExecutionResult(completed=False, error=error_msg)
+        if handler is None:
+            error = f"unsupported scenario: {name}"
+            self._logs.append(error)
+            return ExecutionResult(completed=False, error=error)
 
         try:
             typed_handler = cast(Callable[[], Coroutine[Any, Any, ExecutionResult]], handler)
             return await typed_handler()
         except Exception as e:
-            error_msg = f"client execution crashed: {e}"
-            self._logs.append(error_msg)
-            return ExecutionResult(completed=False, error=error_msg)
+            error = f"client execution crashed: {e}"
+            self._logs.append(error)
+            return ExecutionResult(completed=False, error=error)
 
     async def start(self) -> None:
         """Initialize endpoint runtime."""
-        ...
 
     async def stop(self) -> None:
         """Terminate endpoint resources."""
-        ...
 
     async def _baton_test_01_invalid_version(self) -> None:
         """Verify server rejects invalid protocol version."""
@@ -172,8 +170,8 @@ class PyWebTransportClient(BaseEndpoint):
         url = self._build_baton_url(count=1, baton=10)
 
         async with self._connect(url=url) as session:
-            server_bidi_opened = asyncio.Event()
-            server_uni_opened = asyncio.Event()
+            server_bidirectional_opened = asyncio.Event()
+            server_unidirectional_opened = asyncio.Event()
 
             async def reply_bidirectional_stream(*, stream: WebTransportBidirectionalStream) -> None:
                 try:
@@ -186,12 +184,12 @@ class PyWebTransportClient(BaseEndpoint):
             async def reply_bidirectional_streams() -> None:
                 async with asyncio.TaskGroup() as task_group:
                     async for stream in session.incoming_bidirectional_streams():
-                        server_bidi_opened.set()
+                        server_bidirectional_opened.set()
                         task_group.create_task(coro=reply_bidirectional_stream(stream=stream))
 
             async def observe_unidirectional_streams() -> None:
                 async for _ in session.incoming_unidirectional_streams():
-                    server_uni_opened.set()
+                    server_unidirectional_opened.set()
 
             bidirectional_task = asyncio.create_task(coro=reply_bidirectional_streams())
             unidirectional_task = asyncio.create_task(coro=observe_unidirectional_streams())
@@ -201,10 +199,10 @@ class PyWebTransportClient(BaseEndpoint):
 
             try:
                 async with asyncio.timeout(delay=5.0):
-                    await server_bidi_opened.wait()
-                    await server_uni_opened.wait()
+                    await server_bidirectional_opened.wait()
+                    await server_unidirectional_opened.wait()
             except asyncio.TimeoutError:
-                if not server_bidi_opened.is_set():
+                if not server_bidirectional_opened.is_set():
                     raise RuntimeError(
                         "server did not open a bidirectional stream in response to a unidirectional stream"
                     ) from None
@@ -240,10 +238,10 @@ class PyWebTransportClient(BaseEndpoint):
                 async for stream in session.incoming_unidirectional_streams():
                     data = await stream.read_all()
                     try:
-                        padding_length, size = _parse_varint(data=data)
+                        padding_length, varint_length = _parse_varint(data=data)
                     except ValueError:
                         continue
-                    if padding_length > 0 and len(data) == size + padding_length + 1:
+                    if padding_length > 0 and len(data) == varint_length + padding_length + 1:
                         padding_verified.set()
 
             task = asyncio.create_task(coro=check_unidirectional_streams())
@@ -415,17 +413,17 @@ class PyWebTransportClient(BaseEndpoint):
             self._baton_test_13_graceful_finish,
         ]
 
-        for test_func in tests:
+        for test_function in tests:
             try:
-                await self._execute_with_retry(test_func=test_func)
+                await self._execute_with_retry(test_function=test_function)
             except RuntimeError as e:
-                err_msg = f"{test_func.__name__} assertion failed: {e}"
-                self._logs.append(err_msg)
-                return ExecutionResult(completed=False, error=err_msg)
+                error = f"{test_function.__name__} assertion failed: {e}"
+                self._logs.append(error)
+                return ExecutionResult(completed=False, error=error)
             except Exception as e:
-                err_msg = f"{test_func.__name__} crashed with unhandled exception: {e}"
-                self._logs.append(err_msg)
-                return ExecutionResult(completed=False, error=err_msg)
+                error = f"{test_function.__name__} crashed with unhandled exception: {e}"
+                self._logs.append(error)
+                return ExecutionResult(completed=False, error=error)
 
         return ExecutionResult(completed=True)
 
@@ -441,7 +439,7 @@ class PyWebTransportClient(BaseEndpoint):
                 stream_response = await stream.read_all()
 
                 if stream_response != stream_payload:
-                    raise RuntimeError(f"stream echo mismatch: sent {stream_payload!r}, recv {stream_response!r}")
+                    raise RuntimeError(f"stream echo mismatch: sent {stream_payload!r}, received {stream_response!r}")
 
                 datagram_payload = b"Datagram Test"
                 await session.send_datagram(data=datagram_payload)
@@ -453,27 +451,29 @@ class PyWebTransportClient(BaseEndpoint):
                     raise RuntimeError("server did not echo datagram within timeout") from None
 
                 if datagram_response != datagram_payload:
-                    raise RuntimeError(f"datagram echo mismatch: sent {datagram_payload!r}, recv {datagram_response!r}")
+                    raise RuntimeError(
+                        f"datagram echo mismatch: sent {datagram_payload!r}, received {datagram_response!r}"
+                    )
 
         try:
-            await self._execute_with_retry(test_func=run_echo)
+            await self._execute_with_retry(test_function=run_echo)
             return ExecutionResult(completed=True)
         except Exception as e:
             return ExecutionResult(completed=False, error=str(e))
 
-    async def _execute_with_retry(self, *, test_func: Callable[[], Coroutine[Any, Any, None]]) -> None:
-        """Execute a single test case with logging and error handling."""
+    async def _execute_with_retry(self, *, test_function: Callable[[], Coroutine[Any, Any, None]]) -> None:
+        """Execute a test case with retries."""
         for attempt in range(1, HarnessConfig.CLIENT_RETRY_COUNT + 1):
             try:
-                await test_func()
+                await test_function()
                 return
-            except RuntimeError as e:
+            except RuntimeError:
                 if attempt == HarnessConfig.CLIENT_RETRY_COUNT:
-                    raise e
+                    raise
                 await asyncio.sleep(delay=1.0)
             except Exception as e:
                 if attempt == HarnessConfig.CLIENT_RETRY_COUNT:
-                    raise RuntimeError(str(e))
+                    raise RuntimeError(str(e)) from e
                 await asyncio.sleep(delay=1.0)
 
     async def _expect_rejection(self, *, url: str, description: str) -> None:
@@ -505,12 +505,12 @@ def _encode_varint(*, value: int) -> bytes:
 
 
 def _parse_varint(*, data: bytes) -> tuple[int, int]:
-    """Parse a QUIC variable-length integer, returning its value and encoded size."""
+    """Parse a QUIC variable-length integer, returning its value and encoded length."""
     if not data:
         raise ValueError("empty data")
 
-    size = 1 << (data[0] >> 6)
-    if len(data) < size:
+    length = 1 << (data[0] >> 6)
+    if len(data) < length:
         raise ValueError("truncated varint")
 
-    return int.from_bytes(bytes([data[0] & 0x3F]) + data[1:size]), size
+    return int.from_bytes(bytes=bytes([data[0] & 0x3F]) + data[1:length]), length

@@ -14,21 +14,18 @@ from webtransport_interop.types import ScenarioResult, Verdict
 class TestRuntime:
     """Manages the lifecycle and orchestration of a test matrix execution."""
 
-    async def execute_matrix(
+    async def execute_combination(
         self, *, scenario: BaseScenario, client: BaseEndpoint, server: BaseEndpoint
     ) -> ScenarioResult:
-        """Executes a single combination of scenario, client, and server."""
-        client_version = client.version
-        server_version = server.version
-
+        """Execute a single combination of scenario, client, and server."""
         if not scenario.check_capabilities(client=client, server=server):
             return ScenarioResult(
                 client_name=client.name,
-                client_version=client_version,
+                client_version=client.version,
                 reason="capability mismatch",
                 scenario_name=scenario.name,
                 server_name=server.name,
-                server_version=server_version,
+                server_version=server.version,
                 verdict=Verdict.SKIP,
             )
 
@@ -40,18 +37,18 @@ class TestRuntime:
         except Exception as e:
             return ScenarioResult(
                 client_name=client.name,
-                client_version=client_version,
+                client_version=client.version,
                 reason=f"runtime error: {e}",
                 scenario_name=scenario.name,
                 server_name=server.name,
-                server_version=server_version,
+                server_version=server.version,
                 verdict=Verdict.FAIL,
             )
         finally:
             await self._teardown(client=client, server=server)
 
     async def _teardown(self, *, client: BaseEndpoint, server: BaseEndpoint) -> None:
-        """Ensures both endpoints are stopped cleanly."""
+        """Stop both endpoints."""
         with suppress(Exception):
             await client.stop()
         with suppress(Exception):

@@ -46,9 +46,6 @@ deploy-github:
     - lint
   dependencies: []
   before_script:
-    - cp "$INTERNAL_CA_CERT" /usr/local/share/ca-certificates/internal_ca.crt
-    - update-ca-certificates
-    - sed -i -e "s|http://deb.debian.org/debian-security|$APT_SECURITY_PROXY_URL|g" -e "s|http://deb.debian.org/debian|$APT_PROXY_URL|g" /etc/apt/sources.list.d/debian.sources
     - apt-get update && apt-get install -y git gnupg
     - export GPG_TTY=$(tty)
     - gpg --batch --import "$GITHUB_GPG_PRIVATE_KEY"

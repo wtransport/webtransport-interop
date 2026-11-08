@@ -21,20 +21,20 @@ def provision_browsers() -> None:
         playwright_targets.append("msedge")
 
     if playwright_targets:
-        cmd = ["playwright", "install", "--with-deps", "--force"] + playwright_targets
-        subprocess.run(cmd, check=True)
+        command = ["playwright", "install", "--with-deps", "--force"] + playwright_targets
+        subprocess.run(args=command, check=True)
 
     if "firefox" in CLIENT_REGISTRY:
-        binary_metadata = SeleniumManager().binary_paths(["--browser", "firefox", "--force-browser-download"])
+        binary_metadata = SeleniumManager().binary_paths(args=["--browser", "firefox", "--force-browser-download"])
 
         browser_path = binary_metadata.get("browser_path")
         if browser_path:
             target_link = os.path.join(sys.prefix, "bin", "firefox")
 
-            if os.path.lexists(target_link):
-                os.remove(target_link)
+            if os.path.lexists(path=target_link):
+                os.remove(path=target_link)
 
-            os.symlink(browser_path, target_link)
+            os.symlink(src=browser_path, dst=target_link)
 
 
 if __name__ == "__main__":

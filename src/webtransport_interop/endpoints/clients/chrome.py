@@ -34,12 +34,12 @@ class ChromeClient(BaseEndpoint):
     @property
     def protocol_capabilities(self) -> ProtocolCapabilities:
         """Endpoint protocol feature capabilities."""
-        return ProtocolCapabilities(bidi_stream=True, datagram=True, uni_stream=True)
+        return ProtocolCapabilities(datagram=True, stream_bidi=True, stream_uni=True)
 
     @property
     def version(self) -> str:
         """Implementation version identifier."""
-        return self._browser.version if self._browser else "unknown"
+        return self._browser.version if self._browser is not None else "unknown"
 
     def get_logs(self) -> str:
         """Retrieve execution diagnostic logs."""
@@ -48,24 +48,24 @@ class ChromeClient(BaseEndpoint):
     async def run_scenario(self, *, name: str) -> ExecutionResult:
         """Execute scenario workload."""
         self._logs.clear()
-        if not self._browser:
+        if self._browser is None:
             return ExecutionResult(completed=False, error="browser not started")
 
         method_name = f"_execute_{name}_scenario"
         handler = getattr(self, method_name, None)
 
-        if not handler:
-            error_msg = f"unsupported scenario: {name}"
-            self._logs.append(error_msg)
-            return ExecutionResult(completed=False, error=error_msg)
+        if handler is None:
+            error = f"unsupported scenario: {name}"
+            self._logs.append(error)
+            return ExecutionResult(completed=False, error=error)
 
         try:
             typed_handler = cast(Callable[[], Coroutine[Any, Any, ExecutionResult]], handler)
             return await typed_handler()
         except Exception as e:
-            error_msg = f"chrome execution crashed: {e}"
-            self._logs.append(error_msg)
-            return ExecutionResult(completed=False, error=error_msg)
+            error = f"chrome execution crashed: {e}"
+            self._logs.append(error)
+            return ExecutionResult(completed=False, error=error)
 
     async def start(self) -> None:
         """Initialize endpoint runtime."""
@@ -74,27 +74,27 @@ class ChromeClient(BaseEndpoint):
 
     async def stop(self) -> None:
         """Terminate endpoint resources."""
-        if self._browser:
+        if self._browser is not None:
             await self._browser.close()
-        if self._playwright:
+        if self._playwright is not None:
             await self._playwright.stop()
 
     async def _execute_echo_scenario(self) -> ExecutionResult:
         """Execute bidirectional stream and datagram echo workload."""
         page = await self._browser.new_page()
-        page.on(event="console", f=lambda msg: self._logs.append(f"js console: {msg.text}"))
+        page.on(event="console", f=lambda message: self._logs.append(f"browser console: {message.text}"))
 
-        await page.route(url="http://localhost/wt-secure-context", handler=lambda route: route.fulfill(body="OK"))
-        await page.goto(url="http://localhost/wt-secure-context")
+        await page.route(url="http://localhost/secure-context", handler=lambda route: route.fulfill(body="OK"))
+        await page.goto(url="http://localhost/secure-context")
 
-        js_payload = f"""
+        script = f"""
         async () => {{
             try {{
                 const url = "{self._target_url}/echo";
-                const wt = new WebTransport(url);
-                await wt.ready;
+                const transport = new WebTransport(url);
+                await transport.ready;
 
-                const stream = await wt.createBidirectionalStream();
+                const stream = await transport.createBidirectionalStream();
                 const writer = stream.writable.getWriter();
                 const encoder = new TextEncoder();
                 await writer.write(encoder.encode("Hello, Chrome!"));
@@ -109,7 +109,7 @@ class ChromeClient(BaseEndpoint):
                     throw new Error("stream mismatch: " + response);
                 }}
 
-                await wt.close();
+                await transport.close();
                 return "SUCCESS";
             }} catch (e) {{
                 return e.message;
@@ -118,7 +118,7 @@ class ChromeClient(BaseEndpoint):
         """
 
         try:
-            result = await page.evaluate(expression=js_payload)
+            result = await page.evaluate(expression=script)
             if result == "SUCCESS":
                 return ExecutionResult(completed=True)
             return ExecutionResult(completed=False, error=str(result))

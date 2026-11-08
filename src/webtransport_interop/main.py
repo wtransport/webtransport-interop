@@ -52,11 +52,15 @@ async def main() -> None:
 
     args = parser.parse_args()
 
-    _logger.info(f"starting wtransport interop runner: version={HarnessConfig.VERSION}")
+    _logger.info("starting wtransport interop runner: version=%s", HarnessConfig.VERSION)
 
-    scenarios = [SCENARIO_REGISTRY[s] for s in args.scenario if s in SCENARIO_REGISTRY]
-    clients = cast(list[ClientEndpointFactory], [CLIENT_REGISTRY[c] for c in args.client if c in CLIENT_REGISTRY])
-    servers = cast(list[ServerEndpointFactory], [SERVER_REGISTRY[s] for s in args.server if s in SERVER_REGISTRY])
+    scenarios = [SCENARIO_REGISTRY[scenario] for scenario in args.scenario if scenario in SCENARIO_REGISTRY]
+    clients = cast(
+        list[ClientEndpointFactory], [CLIENT_REGISTRY[client] for client in args.client if client in CLIENT_REGISTRY]
+    )
+    servers = cast(
+        list[ServerEndpointFactory], [SERVER_REGISTRY[server] for server in args.server if server in SERVER_REGISTRY]
+    )
 
     if not (scenarios and clients and servers):
         _logger.error("invalid selection: matrix must contain at least one client, server, and scenario")
@@ -68,12 +72,12 @@ async def main() -> None:
 
     report_path = write_report(output_file=args.output, results=results)
 
-    _logger.info(f"interop testing complete: report_path={report_path}")
+    _logger.info("interop testing complete: report_path=%s", report_path)
 
 
 if __name__ == "__main__":
     try:
-        asyncio.run(main())
+        asyncio.run(main=main())
     except KeyboardInterrupt:
         _logger.info("test execution interrupted by user")
         sys.exit(0)

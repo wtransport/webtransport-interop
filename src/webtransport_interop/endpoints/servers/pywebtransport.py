@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
-
 import docker
+from docker.models.containers import Container
 from pywebtransport import __version__ as LIB_VERSION
 
 from webtransport_interop.config import PyWebTransportConfig
 from webtransport_interop.endpoints.base_endpoint import BaseEndpoint
 from webtransport_interop.types import ExecutionResult, HarnessCapabilities, ProtocolCapabilities
-
-if TYPE_CHECKING:
-    from docker.models.containers import Container
 
 
 class PyWebTransportServer(BaseEndpoint):
@@ -21,7 +17,7 @@ class PyWebTransportServer(BaseEndpoint):
     def __init__(self) -> None:
         """Initialize docker client."""
         self._container: Container | None = None
-        self._docker: Any = docker.from_env()
+        self._docker = docker.from_env()
 
     @property
     def harness_capabilities(self) -> HarnessCapabilities:
@@ -36,7 +32,7 @@ class PyWebTransportServer(BaseEndpoint):
     @property
     def protocol_capabilities(self) -> ProtocolCapabilities:
         """Endpoint protocol feature capabilities."""
-        return ProtocolCapabilities(bidi_stream=True, capsule=True, datagram=True, stream_reset=True, uni_stream=True)
+        return ProtocolCapabilities(capsule=True, datagram=True, stream_bidi=True, stream_reset=True, stream_uni=True)
 
     @property
     def version(self) -> str:
@@ -45,7 +41,7 @@ class PyWebTransportServer(BaseEndpoint):
 
     def get_logs(self) -> str:
         """Retrieve execution diagnostic logs."""
-        return self._container.logs().decode(encoding="utf-8") if self._container else ""
+        return self._container.logs().decode(encoding="utf-8") if self._container is not None else ""
 
     async def run_scenario(self, *, name: str) -> ExecutionResult:
         """Execute scenario workload."""
@@ -61,7 +57,7 @@ class PyWebTransportServer(BaseEndpoint):
 
     async def stop(self) -> None:
         """Terminate endpoint resources."""
-        if self._container:
+        if self._container is not None:
             self._container.stop()
             self._container.remove()
             self._container = None

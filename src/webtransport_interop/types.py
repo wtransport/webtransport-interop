@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
 
 
 @dataclass(slots=True, kw_only=True)
@@ -18,11 +17,11 @@ class HarnessCapabilities:
 class ProtocolCapabilities:
     """Endpoint protocol feature capabilities."""
 
-    bidi_stream: bool = False
     capsule: bool = False
     datagram: bool = False
+    stream_bidi: bool = False
     stream_reset: bool = False
-    uni_stream: bool = False
+    stream_uni: bool = False
 
 
 @dataclass(slots=True, kw_only=True)
@@ -30,7 +29,6 @@ class ExecutionResult:
     """Endpoint execution output contract."""
 
     completed: bool
-    details: dict[str, Any] | None = None
     error: str | None = None
 
 

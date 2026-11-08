@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 _(No planned changes for the next release yet.)_
 
+## [0.5.0] - 2026-11-08
+
+### Changed
+
+- **Core Dependencies**: Bumped the `pywebtransport` requirement to `>=0.22.0,<1.0.0` to maintain upstream interface compatibility and execution baseline alignment.
+- **Endpoint Registry**: Updated the target protocol conformance baseline from Draft-16 to Draft-17.
+- **Contract-Driven Architecture**: Renamed the `ProtocolCapabilities` stream fields to `stream_bidi` and `stream_uni`, and removed the unused `ExecutionResult.details` field.
+- **Engineering Standards**: Aligned identifier naming, logging, and call conventions with `pywebtransport`.
+
+### Fixed
+
+- **Runtime Engine**: Reported endpoint versions resolved after startup for scenarios that fail during execution.
+
 ## [0.4.1] - 2026-10-23
 
 ### Changed
@@ -90,7 +103,8 @@ This is the initial release of WebTransport Interop. It establishes a determinis
   - Configured GitLab CI for multi-stage static analysis (linting, typing) and repository synchronization.
 - **Engineering Standards**: Established full compliance with Python 3.12+ strict typing, Conventional Commits, and Developer Certificate of Origin (DCO) requirements.
 
-[Unreleased]: https://github.com/wtransport/webtransport-interop/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/wtransport/webtransport-interop/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/wtransport/webtransport-interop/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/wtransport/webtransport-interop/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/wtransport/webtransport-interop/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/wtransport/webtransport-interop/compare/v0.3.0...v0.3.1

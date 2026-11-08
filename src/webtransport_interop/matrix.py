@@ -52,8 +52,8 @@ class MatrixRunner:
         """Execute the star-topology combination of components."""
         all_results: list[ScenarioResult] = []
 
-        for server_cls in self._servers:
-            server_instance = server_cls()
+        for server_factory in self._servers:
+            server_instance = server_factory()
 
             if server_instance.name == "wtransport_interop_service":
                 actual_target = WTransportInteropServiceConfig.BASE_URL
@@ -64,23 +64,25 @@ class MatrixRunner:
 
             is_baseline_server = server_instance.name == "wtransport_interop_service"
 
-            for client_cls in self._clients:
-                client_instance = client_cls(target_url=actual_target)
+            for client_factory in self._clients:
+                client_instance = client_factory(target_url=actual_target)
 
                 is_baseline_client = client_instance.name == "pywebtransport"
 
                 if not (is_baseline_server or is_baseline_client):
                     continue
 
-                for scenario_cls in self._scenarios:
-                    scenario_instance = scenario_cls()
+                for scenario_class in self._scenarios:
+                    scenario_instance = scenario_class()
 
                     _logger.info(
-                        f"matrix execution: scenario={scenario_instance.name} "
-                        f"client={client_instance.name} server={server_instance.name}"
+                        "matrix execution: scenario=%s client=%s server=%s",
+                        scenario_instance.name,
+                        client_instance.name,
+                        server_instance.name,
                     )
 
-                    result = await self._runtime.execute_matrix(
+                    result = await self._runtime.execute_combination(
                         scenario=scenario_instance,
                         client=client_instance,
                         server=server_instance,

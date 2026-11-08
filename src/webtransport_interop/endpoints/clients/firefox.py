@@ -37,12 +37,14 @@ class FirefoxClient(BaseEndpoint):
     @property
     def protocol_capabilities(self) -> ProtocolCapabilities:
         """Endpoint protocol feature capabilities."""
-        return ProtocolCapabilities(bidi_stream=True, datagram=True, uni_stream=True)
+        return ProtocolCapabilities(datagram=True, stream_bidi=True, stream_uni=True)
 
     @property
     def version(self) -> str:
         """Implementation version identifier."""
-        return str(self._browser.capabilities.get("browserVersion", "unknown")) if self._browser else "unknown"
+        return (
+            str(self._browser.capabilities.get("browserVersion", "unknown")) if self._browser is not None else "unknown"
+        )
 
     def get_logs(self) -> str:
         """Retrieve execution diagnostic logs."""
@@ -51,50 +53,50 @@ class FirefoxClient(BaseEndpoint):
     async def run_scenario(self, *, name: str) -> ExecutionResult:
         """Execute scenario workload."""
         self._logs.clear()
-        if not self._browser:
+        if self._browser is None:
             return ExecutionResult(completed=False, error="browser not started")
 
         method_name = f"_execute_{name}_scenario"
         handler = getattr(self, method_name, None)
 
-        if not handler:
-            error_msg = f"unsupported scenario: {name}"
-            self._logs.append(error_msg)
-            return ExecutionResult(completed=False, error=error_msg)
+        if handler is None:
+            error = f"unsupported scenario: {name}"
+            self._logs.append(error)
+            return ExecutionResult(completed=False, error=error)
 
         try:
             typed_handler = cast(Callable[[], Coroutine[Any, Any, ExecutionResult]], handler)
             return await typed_handler()
         except Exception as e:
-            error_msg = f"firefox execution crashed: {e}"
-            self._logs.append(error_msg)
-            return ExecutionResult(completed=False, error=error_msg)
+            error = f"firefox execution crashed: {e}"
+            self._logs.append(error)
+            return ExecutionResult(completed=False, error=error)
 
     async def start(self) -> None:
         """Initialize endpoint runtime."""
 
-        def _launch() -> webdriver.Firefox:
+        def launch() -> webdriver.Firefox:
             options = FirefoxOptions()
             options.add_argument("--headless")
             options.binary_location = os.path.join(sys.prefix, "bin", "firefox")
 
             return webdriver.Firefox(options=options)
 
-        self._browser = await asyncio.to_thread(_launch)
+        self._browser = await asyncio.to_thread(launch)
 
     async def stop(self) -> None:
         """Terminate endpoint resources."""
-        if self._browser:
+        if self._browser is not None:
             await asyncio.to_thread(self._browser.quit)
 
     async def _execute_echo_scenario(self) -> ExecutionResult:
         """Execute bidirectional stream and datagram echo workload."""
-        if not self._browser:
+        if self._browser is None:
             return ExecutionResult(completed=False, error="browser not started")
 
         async def handle_request(*, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-            data = await reader.read(1024)
-            if b"GET /wt-secure-context" in data:
+            data = await reader.read(n=1024)
+            if b"GET /secure-context" in data:
                 writer.write(
                     (
                         "HTTP/1.1 200 OK\r\n"
@@ -107,21 +109,23 @@ class FirefoxClient(BaseEndpoint):
             writer.close()
 
         server = await asyncio.start_server(
-            client_connected_cb=lambda r, w: handle_request(reader=r, writer=w), host="127.0.0.1", port=0
+            client_connected_cb=lambda reader, writer: handle_request(reader=reader, writer=writer),
+            host="127.0.0.1",
+            port=0,
         )
         port = server.sockets[0].getsockname()[1]
 
-        await asyncio.to_thread(self._browser.get, f"http://127.0.0.1:{port}/wt-secure-context")
+        await asyncio.to_thread(self._browser.get, f"http://127.0.0.1:{port}/secure-context")
 
-        js_payload = f"""
+        script = f"""
         const callback = arguments[arguments.length - 1];
         (async () => {{
             try {{
                 const url = "{self._target_url}/echo";
-                const wt = new WebTransport(url);
-                await wt.ready;
+                const transport = new WebTransport(url);
+                await transport.ready;
 
-                const stream = await wt.createBidirectionalStream();
+                const stream = await transport.createBidirectionalStream();
                 const writer = stream.writable.getWriter();
                 const encoder = new TextEncoder();
                 await writer.write(encoder.encode("Hello, Firefox!"));
@@ -136,7 +140,7 @@ class FirefoxClient(BaseEndpoint):
                     throw new Error("stream mismatch: " + response);
                 }}
 
-                await wt.close();
+                await transport.close();
                 callback("SUCCESS");
             }} catch (e) {{
                 callback(e.message);
@@ -145,7 +149,7 @@ class FirefoxClient(BaseEndpoint):
         """
 
         try:
-            result = await asyncio.to_thread(self._browser.execute_async_script, js_payload)
+            result = await asyncio.to_thread(self._browser.execute_async_script, script)
             if result == "SUCCESS":
                 return ExecutionResult(completed=True)
             return ExecutionResult(completed=False, error=str(result))

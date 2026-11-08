@@ -31,7 +31,7 @@ class WTransportInteropServiceServer(BaseEndpoint):
     @property
     def protocol_capabilities(self) -> ProtocolCapabilities:
         """Endpoint protocol feature capabilities."""
-        return ProtocolCapabilities(bidi_stream=True, capsule=True, datagram=True, stream_reset=True, uni_stream=True)
+        return ProtocolCapabilities(capsule=True, datagram=True, stream_bidi=True, stream_reset=True, stream_uni=True)
 
     @property
     def version(self) -> str:
@@ -55,11 +55,10 @@ class WTransportInteropServiceServer(BaseEndpoint):
 
     async def stop(self) -> None:
         """Terminate endpoint resources."""
-        pass
 
     def _fetch_version(self) -> str:
         """Synchronously fetch remote version status."""
         url = f"{WTransportInteropServiceConfig.BASE_URL}{WTransportInteropServiceConfig.STATUS_PATH}"
-        req = urllib.request.Request(url=url, method="GET")
-        with urllib.request.urlopen(url=req, timeout=5.0) as response:
+        request = urllib.request.Request(url=url, method="GET")
+        with urllib.request.urlopen(url=request, timeout=5.0) as response:
             return str(json.loads(s=response.read().decode(encoding="utf-8")).get("version", "unknown"))
