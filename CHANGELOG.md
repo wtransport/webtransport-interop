@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 _(No planned changes for the next release yet.)_
 
+## [0.5.1] - 2026-11-28
+
+### Changed
+
+- **Core Dependencies**: Bumped the `pywebtransport` requirement to `>=0.23.0,<1.0.0` to maintain upstream interface compatibility and execution baseline alignment.
+- **Endpoint Registry**: Migrated the `pywebtransport` client endpoint to the v0.23.0 interface to maintain scenario parity with upstream conformance tests.
+
 ## [0.5.0] - 2026-11-08
 
 ### Changed

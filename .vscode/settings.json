@@ -1,9 +1,10 @@
 {
   "git.alwaysSignOff": true,
+  "mypy-type-checker.importStrategy": "fromEnvironment",
   "python.analysis.autoImportCompletions": false,
   "python.analysis.typeCheckingMode": "off",
   "python.languageServer": "Pylance",
   "python.testing.pytestArgs": ["tests"],
   "python.testing.pytestEnabled": true,
-  "python.testing.unittestEnabled": false,
+  "python.testing.unittestEnabled": false
 }
