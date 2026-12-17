@@ -11,15 +11,15 @@ from urllib.parse import urlencode
 
 from pywebtransport import (
     ClientConfig,
-    Event,
+    SessionClosed,
     SessionError,
     StreamError,
+    StreamResetReceived,
     WebTransportBidirectionalStream,
     WebTransportClient,
     WebTransportSession,
 )
 from pywebtransport import __version__ as LIB_VERSION
-from pywebtransport.types import EventType
 
 from webtransport_interop.config import HarnessConfig
 from webtransport_interop.endpoints.base_endpoint import BaseEndpoint
@@ -261,12 +261,12 @@ class PyWebTransportClient(BaseEndpoint):
             session_closed = asyncio.Event()
             received_error: int | None = None
 
-            def on_close(event: Event) -> None:
+            def on_close(event: SessionClosed) -> None:
                 nonlocal received_error
-                received_error = event.data.get("error_code") if isinstance(event.data, dict) else None
+                received_error = event.error_code
                 session_closed.set()
 
-            session.events.on(event_type=EventType.SESSION_CLOSED, handler=on_close)
+            session.events.on(event_type=SessionClosed, handler=on_close)
 
             stream = await session.create_unidirectional_stream()
             await stream.write(data=_encode_varint(value=100) + b"\x00", end_stream=True)
@@ -286,7 +286,7 @@ class PyWebTransportClient(BaseEndpoint):
 
         async with self._connect(url=url) as session:
             session_closed = asyncio.Event()
-            session.events.on(event_type=EventType.SESSION_CLOSED, handler=lambda event: session_closed.set())
+            session.events.on(event_type=SessionClosed, handler=lambda event: session_closed.set())
 
             async def reply_unexpected_batons() -> None:
                 async for _ in session.incoming_unidirectional_streams():
@@ -310,13 +310,13 @@ class PyWebTransportClient(BaseEndpoint):
         async with self._connect(url=url) as session:
             reset_received = asyncio.Event()
 
-            def on_reset(event: Event) -> None:
-                if isinstance(event.data, dict) and event.data.get("error_code") == _ERR_WHATEVER:
+            def on_reset(event: StreamResetReceived) -> None:
+                if event.error_code == _ERR_WHATEVER:
                     reset_received.set()
 
             async def stop_unidirectional_streams() -> None:
                 async for stream in session.incoming_unidirectional_streams():
-                    stream.events.on(event_type=EventType.STREAM_RESET_RECEIVED, handler=on_reset)
+                    stream.events.on(event_type=StreamResetReceived, handler=on_reset)
                     await stream.stop_receiving(error_code=_ERR_IDC)
 
             task = asyncio.create_task(coro=stop_unidirectional_streams())
@@ -335,7 +335,7 @@ class PyWebTransportClient(BaseEndpoint):
 
         async with self._connect(url=url) as session:
             session_closed = asyncio.Event()
-            session.events.on(event_type=EventType.SESSION_CLOSED, handler=lambda event: session_closed.set())
+            session.events.on(event_type=SessionClosed, handler=lambda event: session_closed.set())
 
             stream = await session.create_unidirectional_stream()
             await stream.write(data=b"padding")
@@ -356,12 +356,12 @@ class PyWebTransportClient(BaseEndpoint):
             session_closed = asyncio.Event()
             close_code: int | None = None
 
-            def on_close(event: Event) -> None:
+            def on_close(event: SessionClosed) -> None:
                 nonlocal close_code
-                close_code = event.data.get("error_code") if isinstance(event.data, dict) else None
+                close_code = event.error_code
                 session_closed.set()
 
-            session.events.on(event_type=EventType.SESSION_CLOSED, handler=on_close)
+            session.events.on(event_type=SessionClosed, handler=on_close)
 
             async def reply_final_batons() -> None:
                 async for stream in session.incoming_unidirectional_streams():

@@ -4,7 +4,7 @@ requires = ["hatchling>=1.33.0,<2.0.0"]
 
 [project]
 name = "webtransport-interop"
-version = "0.5.1"
+version = "0.6.0"
 description = "An automated interoperability and conformance harness for WebTransport."
 readme = "README.md"
 license = "Apache-2.0"
@@ -39,18 +39,18 @@ classifiers = [
 ]
 dependencies = [
     "docker>=7.2.0,<8.0.0",
-    "playwright>=1.64.2,<2.0.0",
-    "pywebtransport>=0.22.1,<1.0.0",
-    "selenium>=4.54.0,<5.0.0",
+    "playwright>=1.66.0,<2.0.0",
+    "pywebtransport>=0.24.0,<1.0.0",
+    "selenium>=4.55.0,<5.0.0",
 ]
 
 [project.optional-dependencies]
 dev = [
-    "black>=26.10.1,<27.0.0",
+    "black>=26.12.0,<27.0.0",
     "flake8>=7.5.0,<8.0.0",
     "isort>=9.0.2,<10.0.0",
-    "mypy>=2.4.1,<3.0.0",
-    "types-docker>=7.2.0.20261122,<8.0.0",
+    "mypy>=2.5.0,<3.0.0",
+    "types-docker>=7.2.0.20261216,<8.0.0",
 ]
 
 [project.urls]

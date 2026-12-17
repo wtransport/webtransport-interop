@@ -40,9 +40,9 @@ Upon validating a vulnerability, we will:
 
 1.  Collaborate with the reporter to verify the fix.
 2.  Reserve a CVE identifier if applicable.
-3.  Publish a security advisory on GitHub.
-4.  Merge the patched code into the `main` branch.
-5.  Credit the reporter in the advisory and `CHANGELOG.md` (unless anonymity is requested).
+3.  Merge the patched code into the `main` branch.
+4.  Publish a security advisory on GitHub.
+5.  Credit the reporter in the advisory (unless anonymity is requested).
 
 ---
 
