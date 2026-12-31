@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from contextlib import suppress
 
-from webtransport_interop.config import HarnessConfig
+from webtransport_interop.configuration import HarnessConfiguration
 from webtransport_interop.endpoints.base_endpoint import BaseEndpoint
 from webtransport_interop.scenarios.base_scenario import BaseScenario
 from webtransport_interop.types import ScenarioResult, Verdict
@@ -31,7 +31,7 @@ class TestRuntime:
 
         try:
             await server.start()
-            await asyncio.sleep(delay=HarnessConfig.RUNTIME_STARTUP_DELAY)
+            await asyncio.sleep(delay=HarnessConfiguration.RUNTIME_STARTUP_DELAY)
             await client.start()
             return await scenario.execute(client=client, server=server)
         except Exception as e:

@@ -1,5 +1,3 @@
-# WebTransport Interop CI/CD Pipeline
-
 stages:
   - lint
   - deploy

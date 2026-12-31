@@ -28,7 +28,9 @@ class DeviousBatonScenario(BaseScenario):
     @property
     def protocol_requirements(self) -> ProtocolCapabilities:
         """Minimum protocol features required by the scenario."""
-        return ProtocolCapabilities(capsule=True, datagram=True, stream_bidi=True, stream_reset=True, stream_uni=True)
+        return ProtocolCapabilities(
+            bidirectional_stream=True, capsule=True, datagram=True, stream_reset=True, unidirectional_stream=True
+        )
 
     @property
     def success_message(self) -> str:

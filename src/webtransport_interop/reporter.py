@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from webtransport_interop.config import HarnessConfig
+from webtransport_interop.configuration import HarnessConfiguration
 from webtransport_interop.types import ScenarioResult
 
 
@@ -23,9 +23,9 @@ def write_report(*, output_file: str = "matrix_result.json", results: list[Scena
 
     report_envelope = {
         "meta": {
-            "protocol": HarnessConfig.PROTOCOL_VERSION,
+            "protocol": HarnessConfiguration.PROTOCOL_VERSION,
             "timestamp": int(datetime.now(tz=timezone.utc).timestamp()),
-            "version": HarnessConfig.VERSION,
+            "version": HarnessConfiguration.VERSION,
         },
         "results": raw_data,
     }

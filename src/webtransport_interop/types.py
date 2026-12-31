@@ -17,11 +17,11 @@ class HarnessCapabilities:
 class ProtocolCapabilities:
     """Endpoint protocol feature capabilities."""
 
+    bidirectional_stream: bool = False
     capsule: bool = False
     datagram: bool = False
-    stream_bidi: bool = False
     stream_reset: bool = False
-    stream_uni: bool = False
+    unidirectional_stream: bool = False
 
 
 @dataclass(slots=True, kw_only=True)

@@ -7,7 +7,7 @@
 
 # WebTransport Interop
 
-_An automated interoperability and conformance harness for WebTransport._
+An automated interoperability and conformance harness for WebTransport
 
   <br />
 
@@ -19,9 +19,9 @@ _An automated interoperability and conformance harness for WebTransport._
 
 ## Architecture
 
-- **Topology** - Orchestrates star-topology executions against public and local baselines.
-- **Semantics** - Validates protocol behaviors via scenario-based semantic mapping.
-- **Determinism** - Ensures reproducible verdicts through strict capability negotiation.
+- **Topology**: Orchestrates star-topology executions against public and local baselines.
+- **Semantics**: Validates protocol behaviors via scenario-based semantic mapping.
+- **Determinism**: Ensures reproducible verdicts through strict capability negotiation.
 
 ## Matrix
 

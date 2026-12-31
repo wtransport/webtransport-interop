@@ -6,7 +6,7 @@ import docker
 from docker.models.containers import Container
 from pywebtransport import __version__ as LIB_VERSION
 
-from webtransport_interop.config import PyWebTransportConfig
+from webtransport_interop.configuration import PyWebTransportConfiguration
 from webtransport_interop.endpoints.base_endpoint import BaseEndpoint
 from webtransport_interop.types import ExecutionResult, HarnessCapabilities, ProtocolCapabilities
 
@@ -32,7 +32,9 @@ class PyWebTransportServer(BaseEndpoint):
     @property
     def protocol_capabilities(self) -> ProtocolCapabilities:
         """Endpoint protocol feature capabilities."""
-        return ProtocolCapabilities(capsule=True, datagram=True, stream_bidi=True, stream_reset=True, stream_uni=True)
+        return ProtocolCapabilities(
+            bidirectional_stream=True, capsule=True, datagram=True, stream_reset=True, unidirectional_stream=True
+        )
 
     @property
     def version(self) -> str:
@@ -50,9 +52,9 @@ class PyWebTransportServer(BaseEndpoint):
     async def start(self) -> None:
         """Initialize endpoint runtime."""
         self._container = self._docker.containers.run(
-            image=PyWebTransportConfig.IMAGE,
+            image=PyWebTransportConfiguration.IMAGE,
             detach=True,
-            ports={f"{PyWebTransportConfig.PORT}/udp": PyWebTransportConfig.PORT},
+            ports={f"{PyWebTransportConfiguration.PORT}/udp": PyWebTransportConfiguration.PORT},
         )
 
     async def stop(self) -> None:

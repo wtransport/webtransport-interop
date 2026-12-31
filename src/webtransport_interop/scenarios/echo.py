@@ -28,7 +28,7 @@ class EchoScenario(BaseScenario):
     @property
     def protocol_requirements(self) -> ProtocolCapabilities:
         """Minimum protocol features required by the scenario."""
-        return ProtocolCapabilities(datagram=True, stream_bidi=True)
+        return ProtocolCapabilities(bidirectional_stream=True, datagram=True)
 
     @property
     def success_message(self) -> str:

@@ -37,7 +37,7 @@ class FirefoxClient(BaseEndpoint):
     @property
     def protocol_capabilities(self) -> ProtocolCapabilities:
         """Endpoint protocol feature capabilities."""
-        return ProtocolCapabilities(datagram=True, stream_bidi=True, stream_uni=True)
+        return ProtocolCapabilities(bidirectional_stream=True, datagram=True, unidirectional_stream=True)
 
     @property
     def version(self) -> str:

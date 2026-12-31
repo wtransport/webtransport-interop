@@ -6,7 +6,7 @@ import asyncio
 import json
 import urllib.request
 
-from webtransport_interop.config import WTransportInteropServiceConfig
+from webtransport_interop.configuration import WTransportInteropServiceConfiguration
 from webtransport_interop.endpoints.base_endpoint import BaseEndpoint
 from webtransport_interop.types import ExecutionResult, HarnessCapabilities, ProtocolCapabilities
 
@@ -31,7 +31,9 @@ class WTransportInteropServiceServer(BaseEndpoint):
     @property
     def protocol_capabilities(self) -> ProtocolCapabilities:
         """Endpoint protocol feature capabilities."""
-        return ProtocolCapabilities(capsule=True, datagram=True, stream_bidi=True, stream_reset=True, stream_uni=True)
+        return ProtocolCapabilities(
+            bidirectional_stream=True, capsule=True, datagram=True, stream_reset=True, unidirectional_stream=True
+        )
 
     @property
     def version(self) -> str:
@@ -58,7 +60,7 @@ class WTransportInteropServiceServer(BaseEndpoint):
 
     def _fetch_version(self) -> str:
         """Synchronously fetch remote version status."""
-        url = f"{WTransportInteropServiceConfig.BASE_URL}{WTransportInteropServiceConfig.STATUS_PATH}"
+        url = f"{WTransportInteropServiceConfiguration.BASE_URL}{WTransportInteropServiceConfiguration.STATUS_PATH}"
         request = urllib.request.Request(url=url, method="GET")
         with urllib.request.urlopen(url=request, timeout=5.0) as response:
             return str(json.loads(s=response.read().decode(encoding="utf-8")).get("version", "unknown"))

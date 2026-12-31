@@ -6,7 +6,7 @@ import logging
 from collections.abc import Sequence
 from typing import Protocol
 
-from webtransport_interop.config import PyWebTransportConfig, WTransportInteropServiceConfig
+from webtransport_interop.configuration import PyWebTransportConfiguration, WTransportInteropServiceConfiguration
 from webtransport_interop.endpoints.base_endpoint import BaseEndpoint
 from webtransport_interop.runtime import TestRuntime
 from webtransport_interop.scenarios.base_scenario import BaseScenario
@@ -56,9 +56,9 @@ class MatrixRunner:
             server_instance = server_factory()
 
             if server_instance.name == "wtransport_interop_service":
-                actual_target = WTransportInteropServiceConfig.BASE_URL
+                actual_target = WTransportInteropServiceConfiguration.BASE_URL
             elif server_instance.name == "pywebtransport":
-                actual_target = f"https://127.0.0.1:{PyWebTransportConfig.PORT}"
+                actual_target = f"https://127.0.0.1:{PyWebTransportConfiguration.PORT}"
             else:
                 actual_target = target_url
 
