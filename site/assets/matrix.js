@@ -80,9 +80,6 @@ async function loadMatrix() {
       document.getElementById("lib-version").textContent = "unknown";
     }
 
-    document.getElementById("harness-version").textContent =
-      `v${data.meta.version}`;
-
     const date = new Date(data.meta.timestamp * 1000);
     const timeString = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")} ${String(date.getUTCHours()).padStart(2, "0")}:${String(date.getUTCMinutes()).padStart(2, "0")} UTC`;
 

@@ -76,12 +76,7 @@ All contributions must adhere to the following style requirements:
 ## Commit & PR Process
 
 1.  **Commit**: Sign-off is mandatory (`git commit -s`). Follow Conventional Commits.
-2.  **Changelog**: Add a user-facing entry to `CHANGELOG.md` under `Unreleased`.
-3.  **Submission**: Open a PR against `main` with technical rationale.
-
-## Release Process
-
-Releases follow Semantic Versioning. Maintainers update the version source of truth and finalize `CHANGELOG.md` before merging to `main`.
+2.  **Submission**: Open a PR against `main` with technical rationale.
 
 ## Protocol Compliance
 

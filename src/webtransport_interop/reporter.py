@@ -13,7 +13,7 @@ from webtransport_interop.types import ScenarioResult
 
 
 def write_report(*, output_file: str = "matrix_result.json", results: list[ScenarioResult]) -> Path:
-    """Serialize scenario outcomes into a versioned JSON report."""
+    """Serialize scenario outcomes into a JSON report."""
     sorted_results = sorted(
         results,
         key=lambda result: (result.scenario_name, result.client_name, result.server_name),
@@ -25,7 +25,6 @@ def write_report(*, output_file: str = "matrix_result.json", results: list[Scena
         "meta": {
             "protocol": HarnessConfiguration.PROTOCOL_VERSION,
             "timestamp": int(datetime.now(tz=timezone.utc).timestamp()),
-            "version": HarnessConfiguration.VERSION,
         },
         "results": raw_data,
     }

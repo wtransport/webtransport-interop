@@ -4,7 +4,7 @@ requires = ["hatchling>=1.33.0,<2.0.0"]
 
 [project]
 name = "webtransport-interop"
-version = "0.6.1"
+version = "0.0.0"
 description = "An automated interoperability and conformance harness for WebTransport"
 readme = "README.md"
 license = "Apache-2.0"
@@ -54,7 +54,6 @@ dev = [
 ]
 
 [project.urls]
-Changelog = "https://github.com/wtransport/webtransport-interop/blob/main/CHANGELOG.md"
 Funding = "https://opencollective.com/wtransport"
 Homepage = "https://github.com/wtransport/webtransport-interop"
 Issues = "https://github.com/wtransport/webtransport-interop/issues"

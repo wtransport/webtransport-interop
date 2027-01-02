@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import importlib.metadata
-
 
 class HarnessConfiguration:
     """Harness operational constants."""
@@ -11,7 +9,6 @@ class HarnessConfiguration:
     CLIENT_RETRY_COUNT: int = 3
     PROTOCOL_VERSION: str = "Draft-17"
     RUNTIME_STARTUP_DELAY: float = 2.0
-    VERSION: str = importlib.metadata.version("webtransport-interop")
 
 
 class PyWebTransportConfiguration:

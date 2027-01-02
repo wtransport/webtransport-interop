@@ -1,12 +1,5 @@
 # Security Policy
 
-## Supported Versions
-
-| Version       | Supported | Notes                                                         |
-| :------------ | :-------- | :------------------------------------------------------------ |
-| Latest Stable | Yes       | Security updates are restricted to the latest tagged release. |
-| < Latest      | No        | Older versions are immediately End-of-Life (EOL).             |
-
 ## Reporting a Vulnerability
 
 We advocate for Responsible Disclosure. If you discover a vulnerability, please report it privately.
@@ -21,7 +14,7 @@ We advocate for Responsible Disclosure. If you discover a vulnerability, please 
 - **Description**: Technical details of the vulnerability.
 - **Impact**: Potential consequences and attack vectors.
 - **Reproduction**: Minimal code example or step-by-step guide.
-- **Environment**: Versions of Python, WebTransport Interop, and OS.
+- **Environment**: Versions of Python and OS.
 
 ### Response SLA
 
@@ -31,7 +24,7 @@ We advocate for Responsible Disclosure. If you discover a vulnerability, please 
 
 ## Supply Chain Security
 
-WebTransport Interop enforces a minimal-dependency philosophy. We actively monitor runtime dependencies for CVEs, ensuring upstream patches trigger an immediate release.
+WebTransport Interop enforces a minimal-dependency philosophy. We actively monitor runtime dependencies for CVEs.
 
 ## Disclosure Policy
 

@@ -8,7 +8,6 @@ import logging
 import sys
 from typing import cast
 
-from webtransport_interop.configuration import HarnessConfiguration
 from webtransport_interop.matrix import ClientEndpointFactory, MatrixRunner, ServerEndpointFactory
 from webtransport_interop.registry import CLIENT_REGISTRY, SCENARIO_REGISTRY, SERVER_REGISTRY
 from webtransport_interop.reporter import write_report
@@ -52,7 +51,7 @@ async def main() -> None:
 
     args = parser.parse_args()
 
-    _logger.info("starting wtransport interop runner: version=%s", HarnessConfiguration.VERSION)
+    _logger.info("starting wtransport interop runner")
 
     scenarios = [SCENARIO_REGISTRY[scenario] for scenario in args.scenario if scenario in SCENARIO_REGISTRY]
     clients = cast(
